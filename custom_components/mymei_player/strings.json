@@ -3,21 +3,7 @@
     "step": {
       "user": {
         "title": "添加 MYMEI 播放器",
-        "description": "艾美影库（MYMEI）支持 RS-232 串口与 IP（TCP 33080）两种控制方式。",
-        "data": {
-          "auto_detect": "自动识别串口"
-        }
-      },
-      "host": {
-        "title": "配置 IP（可选）",
-        "description": "已识别到播放器 **{name}**。填写 IP 地址可启用网络控制（TCP 33080，支持事件推送）；留空则仅使用 RS-232 串口。",
-        "data": {
-          "host": "IP 地址"
-        }
-      },
-      "manual": {
-        "title": "手动配置",
-        "description": "串口或 IP 至少填写一项。网络控制走 TCP 33080，不可达时自动降级串口。",
+        "description": "串口或 IP 至少填写一项。网络控制走 TCP 33080，不可达时自动降级串口；只会探测你选择的串口。",
         "data": {
           "port": "串口",
           "host": "IP 地址（可选）"

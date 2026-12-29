@@ -44,36 +44,20 @@ class MymeiConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
-    def __init__(self) -> None:
-        """初始化."""
-        self._selected: dict[str, Any] = {}
-
     # ------------------------------------------------------------------
     # 串口 / 网络探测
     # ------------------------------------------------------------------
 
     def _sync_list_serial_ports(self) -> list[str]:
-        """列出本机串口（含 pyserial 未枚举到的板载 ttyS 口）."""
+        """列出本机串口（仅枚举，不向任何端口写入数据）."""
         devices = {p.device for p in list_ports.comports()}
         devices.update(
             device for device in EXTRA_SERIAL_DEVICES if Path(device).exists()
         )
         return sorted(devices)
 
-    def _sync_probe_candidates(self) -> list[str]:
-        """自动识别候选串口：USB 转串口优先，其次板载 ttyS 口."""
-        ports = list_ports.comports()
-        _LOGGER.warning(
-            "串口枚举: %s（回执为 7F 57 53 02 … 0D 即识别为 MYMEI 设备）",
-            [(p.device, p.description, p.vid, p.pid) for p in ports],
-        )
-        usb = sorted(p.device for p in ports if p.vid is not None)
-        return usb + [
-            device for device in self._sync_list_serial_ports() if device not in usb
-        ]
-
     def _sync_probe_port(self, port: str, baudrate: int) -> dict[str, Any] | None:
-        """发送不存在的键码 0x02/0xFF，能收到合法帧即识别为 MYMEI 设备."""
+        """探测用户选定的串口：发送不存在的键码 0x02/0xFF，能收到合法帧即识别为 MYMEI 设备."""
         received = ""
         try:
             with serial.Serial(port, baudrate, timeout=0.2) as ser:
@@ -128,67 +112,7 @@ class MymeiConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """入口：自动识别串口或手动配置."""
-        if user_input is not None:
-            if user_input.get("auto_detect"):
-                return await self.async_step_auto_detect()
-            return await self.async_step_manual()
-        return self.async_show_form(
-            step_id="user",
-            data_schema=vol.Schema({vol.Optional("auto_detect", default=True): bool}),
-        )
-
-    async def async_step_auto_detect(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """扫描串口，自动识别 MYMEI 播放器（并行探测）."""
-        ports = await self.hass.async_add_executor_job(self._sync_probe_candidates)
-        if ports:
-            _LOGGER.warning("开始并行扫描串口，候选: %s", ports)
-        else:
-            _LOGGER.warning(
-                "未发现任何串口设备；请确认串口已接入并映射到 Home Assistant"
-                "（Docker 需 --device=/dev/ttyS0 或 privileged），或改用 IP 控制"
-            )
-        probe_tasks = [
-            self.hass.async_add_executor_job(
-                self._sync_probe_port, port, DEFAULT_BAUDRATE
-            )
-            for port in ports
-        ]
-        results = await asyncio.gather(*probe_tasks)
-        for port, result in zip(ports, results, strict=False):
-            if result:
-                _LOGGER.info("在 %s 上发现 MYMEI 播放器", port)
-                self._selected = result
-                return await self.async_step_host()
-        _LOGGER.warning("未在串口上发现 MYMEI 播放器，转为手动配置（请保持播放器开机时重试）")
-        return await self.async_step_manual()
-
-    async def async_step_host(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """识别到串口设备后，选填 IP."""
-        if user_input is not None:
-            data: dict[str, Any] = {
-                CONF_PORT: self._selected["port"],
-                CONF_BAUDRATE: self._selected["baudrate"],
-            }
-            host = (user_input.get(CONF_HOST) or "").strip()
-            if host:
-                data[CONF_HOST] = host
-            return await self._async_create(data)
-
-        return self.async_show_form(
-            step_id="host",
-            data_schema=vol.Schema({vol.Optional(CONF_HOST): str}),
-            description_placeholders={"name": "MYMEI 播放器"},
-        )
-
-    async def async_step_manual(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """手动配置：串口与 IP 至少填一个."""
+        """手动配置：串口与 IP 至少填一个，只探测用户选定的串口."""
         errors: dict[str, str] = {}
         ports = await self.hass.async_add_executor_job(self._sync_list_serial_ports)
 
@@ -229,7 +153,7 @@ class MymeiConfigFlow(ConfigFlow, domain=DOMAIN):
             {"value": SERIAL_MANUAL, "label": "不使用串口（仅 IP 控制）"}
         ] + [{"value": p, "label": p} for p in ports]
         return self.async_show_form(
-            step_id="manual",
+            step_id="user",
             data_schema=vol.Schema(
                 {
                     vol.Optional(CONF_PORT, default=SERIAL_MANUAL): SelectSelector(

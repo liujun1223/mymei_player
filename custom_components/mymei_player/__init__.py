@@ -61,12 +61,14 @@ class MymeiPlayer:
 
     def __init__(
         self,
+        entry: ConfigEntry,
         hass: HomeAssistant,
         host: str | None,
         port: str | None,
         baudrate: int = DEFAULT_BAUDRATE,
     ) -> None:
         """初始化."""
+        self._entry = entry
         self.hass = hass
         self._host = host
         self._port = port
@@ -136,6 +138,14 @@ class MymeiPlayer:
             with contextlib.suppress(OSError):
                 writer.close()
                 await writer.wait_closed()
+
+    def _start_reader_task(self) -> None:
+        """启动 TCP 读取后台任务（不阻塞 HA 启动，随配置项卸载自动取消）."""
+        if self._reader_task is not None and not self._reader_task.done():
+            return
+        self._reader_task = self._entry.async_create_background_task(
+            self.hass, self._async_tcp_reader_loop(), f"{DOMAIN}_tcp_reader"
+        )
 
     async def _async_tcp_reader_loop(self) -> None:
         """后台守护任务：解析事件推送与命令回执，断线后按退避重连."""
@@ -325,10 +335,10 @@ class MymeiPlayer:
             if await self._async_tcp_open():
                 self._available_tcp = True
                 _LOGGER.info("TCP 控制已就绪（%s:%s）", self._host, DEFAULT_TCP_PORT)
-                self._reader_task = self.hass.async_create_task(
-                    self._async_tcp_reader_loop()
-                )
+                self._start_reader_task()
                 return True
+            # TCP 暂不可达也启动后台读取任务，由它按间隔自动重连
+            self._start_reader_task()
         if self._port:
             _LOGGER.warning(
                 "网络通道不可达（%s，TCP %s），尝试串口降级", self._host, DEFAULT_TCP_PORT
@@ -440,9 +450,7 @@ class MymeiPlayer:
         if self._host and (self._reader_task is None or self._reader_task.done()):
             if await self._async_tcp_open():
                 self._available_tcp = True
-                self._reader_task = self.hass.async_create_task(
-                    self._async_tcp_reader_loop()
-                )
+            self._start_reader_task()
         if self._port and (self._serial is None or not self._serial.is_open):
             try:
                 self._serial = await self.hass.async_add_executor_job(
@@ -502,6 +510,7 @@ type MymeiConfigEntry = ConfigEntry[MymeiPlayer]
 async def async_setup_entry(hass: HomeAssistant, entry: MymeiConfigEntry) -> bool:
     """设置集成."""
     device = MymeiPlayer(
+        entry,
         hass,
         entry.data.get(CONF_HOST),
         entry.data.get(CONF_PORT),

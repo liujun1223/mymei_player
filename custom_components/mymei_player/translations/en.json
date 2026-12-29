@@ -3,21 +3,7 @@
     "step": {
       "user": {
         "title": "Add MYMEI Player",
-        "description": "The MYMEI media player can be controlled over RS-232 serial or IP (TCP 33080).",
-        "data": {
-          "auto_detect": "Auto-detect serial port"
-        }
-      },
-      "host": {
-        "title": "Configure IP (optional)",
-        "description": "Player **{name}** was detected. Enter an IP address to enable network control (TCP 33080 with event push); leave empty to use RS-232 only.",
-        "data": {
-          "host": "IP address"
-        }
-      },
-      "manual": {
-        "title": "Manual configuration",
-        "description": "At least one of serial port or IP is required. Network control uses TCP 33080 and falls back to serial when unreachable.",
+        "description": "At least one of serial port or IP is required. Network control uses TCP 33080 and falls back to serial when unreachable. Only the serial port you select is probed.",
         "data": {
           "port": "Serial port",
           "host": "IP address (optional)"
